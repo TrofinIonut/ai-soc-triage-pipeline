@@ -1,0 +1,888 @@
+{
+  "dataset_id": "synthetic-web-telemetry-v1",
+  "evaluation_unit": "source_ip",
+  "labeling_method": "Labels are assigned from the scenario definitions before detection. The detector does not read this file.",
+  "labels": {
+    "185.220.101.42": {
+      "label": "malicious",
+      "scenario": "credential brute force"
+    },
+    "45.133.1.99": {
+      "label": "malicious",
+      "scenario": "SQL injection probing"
+    },
+    "91.240.118.17": {
+      "label": "malicious",
+      "scenario": "sensitive path enumeration"
+    },
+    "103.85.24.11": {
+      "label": "malicious",
+      "scenario": "bulk data export"
+    },
+    "192.168.1.10": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.11": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.12": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.13": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.14": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.15": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.16": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.17": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.18": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.19": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.20": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.21": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.22": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.23": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.24": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.25": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.26": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.27": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.28": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.29": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.30": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.31": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.32": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.33": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.34": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.35": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.36": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.37": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.38": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.39": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.40": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.41": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.42": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.43": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.44": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.45": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.46": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.47": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.48": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.49": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.50": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.51": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.52": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.53": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.54": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.55": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.56": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.57": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.58": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.59": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.60": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.61": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.62": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.63": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.64": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.65": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.66": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.67": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.68": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.69": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.70": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.71": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.72": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.73": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.74": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.75": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.76": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.77": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.78": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.79": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.80": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.81": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.82": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.83": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.84": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.85": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.86": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.87": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.88": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.89": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.90": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.91": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.92": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.93": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.94": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.95": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.96": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.97": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.98": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.99": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.100": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.101": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.102": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.103": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.104": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.105": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.106": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.107": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.108": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.109": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.110": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.111": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.112": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.113": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.114": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.115": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.116": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.117": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.118": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.119": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.120": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.121": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.122": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.123": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.124": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.125": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.126": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.127": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.128": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.129": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.130": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.131": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.132": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.133": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.134": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.135": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.136": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.137": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.138": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.139": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.140": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.141": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.142": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.143": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.144": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.145": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.146": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.147": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.148": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "192.168.1.149": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.5": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.6": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.7": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.8": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.9": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.10": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.11": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.12": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.13": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.14": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.15": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.16": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.17": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.18": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.19": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.20": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.21": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.22": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.23": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.24": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.25": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.26": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.27": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.28": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.29": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.30": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.31": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.32": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.33": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.34": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.35": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.36": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.37": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.38": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.39": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.40": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.41": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.42": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.43": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.44": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.45": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.46": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.47": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.48": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.49": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.50": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.51": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.52": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.53": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.54": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.55": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.56": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.57": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.58": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.59": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.60": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.61": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.62": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.63": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.64": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.65": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.66": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.67": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.68": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.69": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.70": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.71": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.72": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.73": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.74": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.75": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.76": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.77": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.78": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    },
+    "10.0.0.79": {
+      "label": "benign",
+      "scenario": "synthetic normal client pool"
+    }
+  },
+  "limitations": [
+    "Synthetic results, including a 100% score, do not demonstrate real-world detection accuracy.",
+    "Attack behaviors, IP identities, and benign traffic are deliberately controlled and limited.",
+    "Results apply only to source IPs observed in the supplied event file."
+  ]
+}

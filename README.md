@@ -1,37 +1,50 @@
 # AI-Driven SOC Triage & Big Data Log Reduction Pipeline
 
-An automated Security Operations Center (SOC) Tier-1/Tier-2 triage pipeline that ingests high-volume raw HTTP/network telemetry, reduces log noise by **99.99%** using **DuckDB** vectorized SQL analytics, and leverages **Google Gemini** with **Pydantic** structured schemas to produce actionable **MITRE ATT&CK** incident reports.
+A Python security monitoring project with three stages: reproducible synthetic HTTP telemetry, local detection and aggregation with DuckDB, and optional AI-assisted triage with Google Gemini. Stages 1 and 2 run offline. Detection thresholds live in <code>config/thresholds.json</code>; generated files are written to <code>output/</code>.
 
 ## Architecture
 
 ```text
-[Raw Security Telemetry]       [OLAP Aggregation Engine]        [LLM Threat Analyst]
-  50,000+ JSONL Events   --->    DuckDB Vectorized SQL    --->   Gemini + Pydantic JSON
-   (Normal + Attack)            (99.99% Noise Reduction)         (MITRE ATT&CK Triage)
+[Synthetic Telemetry]           [Detection and Aggregation]       [Optional AI Triage]
+  JSONL events       --->       DuckDB + JSON thresholds  --->    Gemini + Pydantic JSON
+   fixed seed                   rolling time windows              MITRE ATT&CK mapping
                                            |                               |
                                            v                               v
-                               suspicious_profiles.json            triage_report.json
+                              suspicious_profiles.json             triage_report.json
+                              evaluation_report.json
 ```
 
 ## Key Engineering Highlights
 
-- **Big Data Noise Reduction (DuckDB):** Processes 50,000 raw JSONL security events locally in **0.37s** using columnar OLAP queries, isolating 4 high-risk IP profiles with aggregated behavioral metrics (request velocity, HTTP error ratios, payload volume, user-agent anomalies, and sampled endpoints).
-- **Deterministic Structured AI Outputs:** Enforces strict JSON schema validation via **Pydantic** (`ThreatAssessment`), eliminating hallucinated fields and guaranteeing machine-readable incident reports ready for SOAR/SIEM ingestion.
-- **API Resilience & Model Fallback:** Implements timeout-guarded execution and automatic fallback across Gemini Flash models (`gemini-3.1-flash-lite`, `gemini-3.5-flash`, `gemini-3.8-flash`) to handle transient rate limits (`429`) and service spikes (`503`).
-- **Automated MITRE ATT&CK Mapping:** Classifies multi-vector threats including Credential Brute-Force (`T1110`), Vulnerability/Directory Scanning (`T1595.002`), SQL Injection (`T1190`), and Automated Data Exfiltration (`T1537`).
+- **Offline deterministic stages:** Generate a fixed number of events from a configurable seed and start time, then aggregate and detect suspicious IPs with DuckDB.
+- **Configurable detection:** Aggregate and rolling-window thresholds are loaded from <code>config/thresholds.json</code>. The short-window rule uses a timestamp-based trailing interval rather than fixed clock buckets.
+- **Synthetic evaluation:** Compare detections with an independent labeled IP dataset and report TP, FP, TN, FN, precision, recall, and F1. The report states the limits of this synthetic evaluation; its scores are not real-world accuracy.
+- **Structured AI outputs:** Validates Gemini responses against a Pydantic schema (<code>ThreatAssessment</code>) to keep reports machine-readable. Schema validation does not guarantee that an AI-generated assessment is factually correct.
+- **Gemini reliability:** Strict Pydantic response validation, bounded requests, categorized failures, and retry counters. Automated coverage uses mocked responses; live API validation requires credentials.
+- **Evidence-based ATT&CK mapping:** A versioned local subset maps supported password guessing, wordlist scanning, and SQL injection indicators. Bulk HTTP response volume alone remains unmapped; the available telemetry does not establish transfer to a cloud account.
 
 ## Project Structure
 
 ```text
 ai-soc-triage-pipeline/
-├── data/
-│   ├── suspicious_profiles.json   # Aggregated behavioral profiles output by DuckDB
-│   └── triage_report.json         # Final AI-generated SOC incident report
+├── config/
+│   ├── thresholds.json            # Rule thresholds and rolling-window settings
+│   └── mitre_attack_catalog.json  # Versioned local ATT&CK subset
+├── evaluation/
+│   └── ground_truth.json          # Independent labels for synthetic source IPs
+├── data/                          # Preserved committed sample outputs
+│   ├── suspicious_profiles.json
+│   └── triage_report.json
 ├── src/
 │   ├── generate_logs.py           # Synthetic telemetry generator (benign + 4 attack patterns)
 │   ├── bigdata_aggregator.py      # DuckDB OLAP log reduction & anomaly filtering
-│   └── ai_triage_agent.py         # Resilient Gemini + Pydantic SOC triage agent
+│   ├── evaluate_detection.py      # IP-level metrics against ground-truth labels
+│   ├── output_paths.py            # Output-path isolation and data/ protection
+│   └── ai_triage_agent.py         # Gemini + Pydantic SOC triage agent
 ├── main.py                        # Unified end-to-end pipeline runner
+├── tests/                         # Generator, detection, and evaluation tests
+├── benchmarks/                    # Offline synthetic volume benchmark runner
+├── output/                        # Generated runtime files (gitignored)
 ├── requirements.txt               # Python dependencies
 ├── .env.example                   # Environment variable template
 └── .gitignore                     # Secret and raw data exclusion rules
@@ -41,7 +54,7 @@ ai-soc-triage-pipeline/
 
 1. **Clone the repository and create a virtual environment:**
    ```bash
-   git clone [https://github.com/TrofinIonut/ai-soc-triage-pipeline.git](https://github.com/TrofinIonut/ai-soc-triage-pipeline.git)
+   git clone https://github.com/TrofinIonut/ai-soc-triage-pipeline.git
    cd ai-soc-triage-pipeline
    python -m venv .venv
    # Windows:
@@ -55,18 +68,48 @@ ai-soc-triage-pipeline/
    pip install -r requirements.txt
    ```
 
-3. **Configure your API key:**
+   For testing and linting, also install the development dependencies:
+   ``bash
+   pip install -r requirements-dev.txt
+   ``
+
+3. **Optional: configure your API key for the Gemini stage:**
    ```bash
+   # Windows PowerShell:
+   Copy-Item .env.example .env
+   # Linux/macOS:
    cp .env.example .env
    # Add your GEMINI_API_KEY inside .env
    ```
 
-4. **Run the full pipeline:**
+4. **Run generation and detection offline:**
+   ```bash
+   python main.py --skip-ai --output-dir output --events 50000 --seed 42
+   ```
+
+5. **Evaluate the detections against the separate synthetic labels:**
+   ```bash
+   python src/evaluate_detection.py --events output/raw_security_logs.jsonl --detections output/suspicious_profiles.json --output output/evaluation_report.json
+   ```
+
+   The ground truth covers benign and malicious source IPs. Evaluation uses only IPs present in the supplied event file and rejects missing labels. A perfect score on this controlled dataset does not establish real-world detection accuracy.
+
+6. **Run the full pipeline, including Gemini triage:**
    ```bash
    python main.py
    ```
 
-## Sample SOC Triage Output (`data/triage_report.json`)
+Generated files go to <code>output/</code>. The committed examples in <code>data/</code> are preserved and are not used as pipeline output paths.
+
+To run the offline test suite:
+
+```bash
+python -m pytest
+```
+
+The following committed sample is preserved from an earlier run. Its AI confidence score is not a measured detection metric.
+
+## Sample SOC Triage Output (<code>data/triage_report.json</code>)
 
 ```json
 {
@@ -91,3 +134,65 @@ ai-soc-triage-pipeline/
   }
 }
 ```
+
+## Phase 3 SOC workflow and operational details
+
+### Pipeline flow
+
+`main.py` runs deterministic generation, DuckDB aggregation/detection, synthetic evaluation, and optionally Gemini triage. Stage 1 and Stage 2 plus evaluation work offline. `--skip-ai` runs all deterministic stages without reading Gemini credentials. Runtime files are written to `output/`; the committed `data/` samples are protected.
+
+### Detection, evidence, and grouping
+
+Configured aggregate thresholds and the rolling window are in `config/thresholds.json`. The detector groups events by source IP, uses inclusive UTC trailing time windows, suppresses broad 404 alerts when fewer than five distinct endpoints are present and requires three distinct sensitive-path 404s for the wordlist-scanning indicator, and emits deterministic evidence with `rule_id`, timestamps, window duration, observed value, operator/threshold, severity, deterministic signal-strength confidence, and supporting facts. Stage 2 groups/deduplicates by source IP; Stage 3 merges duplicate IP profiles defensively and prioritizes by deterministic severity, then deterministic confidence, then request count and IP.
+
+Example evidence fragment:
+
+```json
+{
+  "src_ip": "185.220.101.42",
+  "rule_id": "excessive_401",
+  "detected_at": "2026-01-01 00:39:59+00",
+  "window_start": "2026-01-01 00:35:00+00",
+  "window_end": "2026-01-01 00:39:59+00",
+  "window_minutes": null,
+  "observed_value": 320,
+  "threshold": 20,
+  "severity": "medium",
+  "confidence": 0.65,
+  "confidence_type": "deterministic_signal_strength"
+}
+```
+
+### ATT&CK catalog
+
+`config/mitre_attack_catalog.json` is local subset version `local-subset-1.0`. Catalog identifiers and sub-technique parent references are validated. Password guessing maps to T1110.001 only with repeated 401s on a login endpoint; wordlist scanning maps to T1595.003 only with diverse sensitive-path 404s; SQL payload markers map to T1190 as an attempted exploit, not proof of success. Bulk HTTP response volume remains unmapped: it does not establish transfer to a cloud account (T1537).
+
+### Gemini behavior and failure handling
+
+Set `GEMINI_API_KEY` in `.env` only for Stage 3. Gemini responses must match `ThreatAssessment`; unknown fields, missing fields, invalid severities, malformed JSON, unsupported evidence references, and unsupported ATT&CK claims are rejected. Authentication and invalid-request failures are terminal; rate limits, timeouts, network failures, malformed responses, and transient server errors are retried within a bounded attempt count. Failures are categorized in `triage_metrics.json`. The report retains deterministic findings and analyst actions if Gemini is unavailable. `ai_interpretation.severity` and `confidence_score` are model assessments; `deterministic_severity` and `deterministic_confidence` remain separate. Recommendations are grounded in the matched deterministic rule and are not represented as observed facts.
+
+### Evaluation, metrics, and benchmarks
+
+`evaluation/ground_truth.json` independently labels the synthetic IP universe. Evaluation is IP-level over IPs observed in the supplied event file; it reports TP, FP, TN, FN, precision, recall and F1. Synthetic perfect scores do not estimate real-world performance. `run_metrics.json` includes stage duration, processed count, throughput and generated alert count. `triage_metrics.json` reports requests, durations, retries and categorized failures.
+
+Run deterministic end-to-end execution and evaluation:
+
+```powershell
+python main.py --skip-ai --output-dir output --events 50000 --seed 42
+```
+
+Run volume benchmarks at the requested sizes:
+
+```powershell
+python benchmarks/run_benchmarks.py --events 1000 10000 50000 --seed 42
+```
+
+Run mocked API and full offline tests:
+
+```powershell
+python -m pytest -q
+python -m ruff check . --exclude patch_tests.py
+python -m ruff format --check . --exclude patch_tests.py
+```
+
+Benchmark timings are environment-specific synthetic measurements and are not production scalability claims. Live Gemini API validation is not part of automated tests and requires an available key.

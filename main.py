@@ -1,38 +1,183 @@
+import argparse
+import json
+import logging
 import os
 import subprocess
 import sys
 import time
 
+from src.output_paths import prepare_output_path
 
 STAGES = [
-    ("Stage 1/3: Security Telemetry Generation", os.path.join("src", "generate_logs.py")),
-    ("Stage 2/3: DuckDB OLAP Log Reduction", os.path.join("src", "bigdata_aggregator.py")),
-    ("Stage 3/3: AI SOC Threat Triage (MITRE ATT&CK)", os.path.join("src", "ai_triage_agent.py")),
+    (
+        "Stage 1/3: Security Telemetry Generation",
+        os.path.join("src", "generate_logs.py"),
+    ),
+    (
+        "Stage 2/3: DuckDB OLAP Log Reduction",
+        os.path.join("src", "bigdata_aggregator.py"),
+    ),
+    (
+        "Stage 3/3: AI SOC Threat Triage (MITRE ATT&CK)",
+        os.path.join("src", "ai_triage_agent.py"),
+    ),
 ]
 
+logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
+log = logging.getLogger("soc-pipeline")
 
-def run_pipeline():
+
+def run_pipeline(
+    output_dir: str = "output",
+    events: int = 50000,
+    seed: int = 42,
+    start_time: str | None = None,
+    skip_ai: bool = False,
+) -> int:
     start_total = time.perf_counter()
     print("=" * 60)
     print("  AI-DRIVEN SOC TRIAGE & BIG DATA LOG REDUCTION PIPELINE")
     print("=" * 60)
 
-    for title, script_path in STAGES:
+    gen_args = [
+        sys.executable,
+        STAGES[0][1],
+        "--output",
+        os.path.join(output_dir, "raw_security_logs.jsonl"),
+        "--events",
+        str(events),
+        "--seed",
+        str(seed),
+    ]
+    if start_time:
+        gen_args += ["--start-time", start_time]
+
+    agg_args = [
+        sys.executable,
+        STAGES[1][1],
+        "--input",
+        os.path.join(output_dir, "raw_security_logs.jsonl"),
+        "--output",
+        os.path.join(output_dir, "suspicious_profiles.json"),
+        "--config",
+        os.path.join("config", "thresholds.json"),
+    ]
+
+    stage_commands = [
+        (STAGES[0][0], gen_args),
+        (STAGES[1][0], agg_args),
+        (
+            "Stage 2 evaluation: synthetic ground truth",
+            [
+                sys.executable,
+                os.path.join("src", "evaluate_detection.py"),
+                "--events",
+                os.path.join(output_dir, "raw_security_logs.jsonl"),
+                "--detections",
+                os.path.join(output_dir, "suspicious_profiles.json"),
+                "--output",
+                os.path.join(output_dir, "evaluation_report.json"),
+            ],
+        ),
+    ]
+
+    if not skip_ai:
+        stage_commands.append(
+            (
+                STAGES[2][0],
+                [
+                    sys.executable,
+                    STAGES[2][1],
+                    "--input",
+                    os.path.join(output_dir, "suspicious_profiles.json"),
+                    "--output",
+                    os.path.join(output_dir, "triage_report.json"),
+                ],
+            )
+        )
+
+    timings: dict[str, float] = {}
+    stage_results: dict[str, int] = {}
+    for title, cmd in stage_commands:
+        script_path = cmd[1]
         if not os.path.exists(script_path):
             raise FileNotFoundError(f"Missing pipeline module: {script_path}")
 
-        print(f"\n>>> {title} ({script_path})")
+        print(f"\n>>> {title}")
         stage_start = time.perf_counter()
-        subprocess.run([sys.executable, script_path], check=True)
+        result = subprocess.run(cmd, check=False)
         elapsed = time.perf_counter() - stage_start
+        timings[title] = round(elapsed, 6)
+        if result.returncode != 0:
+            log.error(f"Stage failed with exit code {result.returncode}: {title}")
+            return result.returncode
         print(f"[DONE] Completed in {elapsed:.2f}s")
+        if title == STAGES[1][0]:
+            with open(
+                agg_args[agg_args.index("--output") + 1], encoding="utf-8"
+            ) as file:
+                stage_results["alerts_generated"] = len(json.load(file))
 
     total_elapsed = time.perf_counter() - start_total
+    event_path = os.path.join(output_dir, "raw_security_logs.jsonl")
+    event_count = 0
+    if os.path.exists(event_path):
+        with open(event_path, encoding="utf-8") as event_file:
+            event_count = sum(1 for line in event_file if line.strip())
+    metrics_path = prepare_output_path(os.path.join(output_dir, "run_metrics.json"))
+    metrics_path.write_text(
+        json.dumps(
+            {
+                "stage_durations_seconds": timings,
+                "total_duration_seconds": round(total_elapsed, 6),
+                "events_processed": event_count,
+                "events_per_second": round(event_count / total_elapsed, 2)
+                if total_elapsed
+                else 0,
+                **stage_results,
+                "ai_triage_enabled": not skip_ai,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     print("\n" + "=" * 60)
     print(f"[SUCCESS] Full pipeline finished in {total_elapsed:.2f}s")
-    print(f"Final SOC Report: {os.path.join('data', 'triage_report.json')}")
+    print(f"Output directory: {os.path.abspath(output_dir)}")
     print("=" * 60)
+    return 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the SOC triage pipeline")
+    parser.add_argument(
+        "--output-dir", default="output", help="Directory for pipeline outputs"
+    )
+    parser.add_argument(
+        "--events", type=int, default=50000, help="Total events to generate"
+    )
+    parser.add_argument("--seed", type=int, default=42, help="Random seed")
+    parser.add_argument(
+        "--start-time", default=None, help="Fixed UTC start timestamp (ISO 8601)"
+    )
+    parser.add_argument(
+        "--skip-ai",
+        action="store_true",
+        help="Skip Stage 3 (AI triage) when no API key is available",
+    )
+    args = parser.parse_args()
+
+    sys.exit(
+        run_pipeline(
+            output_dir=args.output_dir,
+            events=args.events,
+            seed=args.seed,
+            start_time=args.start_time,
+            skip_ai=args.skip_ai,
+        )
+    )
 
 
 if __name__ == "__main__":
-    run_pipeline()
+    main()
