@@ -1,0 +1,36 @@
+{
+  "catalog_name": "MITRE ATT&CK Enterprise",
+  "catalog_version": "local-subset-1.0",
+  "retrieved_on": "2026-12-14",
+  "source": "https://attack.mitre.org/",
+  "techniques": {
+    "T1110": {
+      "name": "Brute Force",
+      "url": "https://attack.mitre.org/techniques/T1110/",
+      "supported_by": []
+    },
+    "T1110.001": {
+      "name": "Password Guessing",
+      "parent_id": "T1110",
+      "url": "https://attack.mitre.org/techniques/T1110/001/",
+      "supported_by": ["excessive_401"]
+    },
+    "T1595.003": {
+      "name": "Wordlist Scanning",
+      "parent_id": "T1595",
+      "url": "https://attack.mitre.org/techniques/T1595/003/",
+      "supported_by": ["sensitive_404_scan"]
+    },
+    "T1595": {
+      "name": "Active Scanning",
+      "url": "https://attack.mitre.org/techniques/T1595/",
+      "supported_by": []
+    },
+    "T1190": {
+      "name": "Exploit Public-Facing Application",
+      "url": "https://attack.mitre.org/techniques/T1190/",
+      "supported_by": ["sql_injection_payload"]
+    }
+  },
+  "notes": "Local subset used for deterministic, evidence-based mappings. Bulk HTTP response volume alone does not support T1537."
+}

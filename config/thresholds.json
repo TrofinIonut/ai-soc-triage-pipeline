@@ -1,0 +1,34 @@
+{
+  "version": "1.0",
+  "description": "Detection thresholds for the SOC triage pipeline. All thresholds are dataset-specific and derived from the synthetic telemetry generator; they are not universal production values.",
+  "aggregate": {
+    "auth_failures_401": {
+      "threshold": 20,
+      "operator": ">",
+      "rationale": "More than 20 HTTP 401 responses from a single IP over the analysis window indicates credential brute-force activity. Normal users rarely exceed a handful of failed logins."
+    },
+    "blocked_or_server_err": {
+      "threshold": 20,
+      "operator": ">",
+      "rationale": "More than 20 blocked (403) or server error (500) responses suggests automated probing, SQL injection, or exploitation attempts against the application."
+    },
+    "not_found_404": {
+      "threshold": 30,
+      "operator": ">",
+      "rationale": "More than 30 HTTP 404 responses with at least five distinct endpoints is a broad enumeration signal. ATT&CK wordlist-scanning mapping additionally requires three distinct sensitive-path 404s."
+    },
+    "total_mb_transferred": {
+      "threshold": 50.0,
+      "operator": ">",
+      "rationale": "More than 50 MB transferred from a single IP over the analysis window suggests data exfiltration or high-volume API scraping."
+    }
+  },
+  "short_window": {
+    "window_minutes": 5,
+    "requests_per_window": {
+      "threshold": 100,
+      "operator": ">",
+      "rationale": "More than 100 requests from a single IP within any 5-minute window indicates burst activity. This catches low-and-slow or burst attacks that may stay below absolute aggregate thresholds."
+    }
+  }
+}
