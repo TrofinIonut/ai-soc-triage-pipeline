@@ -171,6 +171,26 @@ Example evidence fragment:
 
 Set `GEMINI_API_KEY` in `.env` only for Stage 3. Gemini responses must match `ThreatAssessment`; unknown fields, missing fields, invalid severities, malformed JSON, unsupported evidence references, and unsupported ATT&CK claims are rejected. Authentication and invalid-request failures are terminal; rate limits, timeouts, network failures, malformed responses, and transient server errors are retried within a bounded attempt count. Failures are categorized in `triage_metrics.json`. The report retains deterministic findings and analyst actions if Gemini is unavailable. `ai_interpretation.severity` and `confidence_score` are model assessments; `deterministic_severity` and `deterministic_confidence` remain separate. Recommendations are grounded in the matched deterministic rule and are not represented as observed facts.
 
+Gemini model discovery and generation use the Google Gen AI SDK HTTP transport timeout. The client timeout applies to model discovery, and generation requests also pass the same timeout explicitly. Model discovery requests one page of at most 100 model entries and does not follow subsequent page tokens. Discovery failure is recorded and falls back to the preferred model list. SDK-level retries are limited to one HTTP attempt per operation so the application retry policy is the only retry layer. The default timeout is 25 seconds. Defaults are 2 application attempts per candidate model, a 1 second delay between retry rounds, and a 6 second delay between profiles.
+
+With up to three candidate models, two attempts per model, and a 25 second timeout, the generation portion can make up to six requests per profile. Its configured timeout budget is up to 150 seconds of request time plus one 1 second retry-round delay per profile. Model discovery adds up to one 25 second request per run; profile pacing adds 6 seconds between profiles. The SDK transport timeout is not necessarily a strict total wall-clock deadline: a response that continues delivering data within each individual read-timeout interval may take longer.
+
+`triage_metrics.json` defines counters as follows: `api_failures` counts recorded Gemini-dependent failures, including failed discovery/generation operations, missing credentials, and rejected model assessments; `api_retries` counts application retry rounds entered after a full pass over candidate models fails; `retry_attempts` counts retryable failed model calls, including a final failed call that has no later retry; `errors_malformed_response` counts malformed or locally rejected model outputs. `request_durations_seconds` measures the complete per-profile triage duration, including model fallbacks, retries, and retry delays, rather than one HTTP request.
+
+Customize these settings on Stage 3:
+
+```bash
+python src/ai_triage_agent.py --request-timeout 40 --max-attempts 3 --retry-delay 2 --profile-delay 0
+```
+
+The top-level runner accepts the same options and forwards them to Stage 3:
+
+```bash
+python main.py --request-timeout 40 --max-attempts 3 --retry-delay 2 --profile-delay 0
+```
+
+If Gemini is unavailable, the report records a machine-readable failure category and keeps deterministic findings and analyst recommendations. A failed request does not become an AI interpretation. Synthetic evaluation scores remain specific to the controlled generated dataset and do not establish real-world detection accuracy.
+
 ### Evaluation, metrics, and benchmarks
 
 `evaluation/ground_truth.json` independently labels the synthetic IP universe. Evaluation is IP-level over IPs observed in the supplied event file; it reports TP, FP, TN, FN, precision, recall and F1. Synthetic perfect scores do not estimate real-world performance. `run_metrics.json` includes stage duration, processed count, throughput and generated alert count. `triage_metrics.json` reports requests, durations, retries and categorized failures.
