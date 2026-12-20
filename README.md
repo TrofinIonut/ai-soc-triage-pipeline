@@ -101,6 +101,10 @@ ai-soc-triage-pipeline/
 
 Generated files go to <code>output/</code>. The committed examples in <code>data/</code> are preserved and are not used as pipeline output paths.
 
+Bundled stage scripts and repository configuration/default resources resolve from the repository root. Explicit relative input and output file paths, and an explicit relative `--output-dir`, resolve from the directory where the command was launched. The default output directory remains the repository's `output/`. Required parent directories are created automatically. JSON, JSONL and metrics files are written to a temporary file beside the destination and atomically replace it after the write completes, so a failed write leaves a previous valid file intact.
+
+The main pipeline, scenario evaluator and benchmark runner lock their output directory with `.ai-soc-triage.lock`; a second orchestrated run targeting the same directory fails rather than mixing files. Successful and normally handled failed runs release the lock. If a crash leaves a lock behind, inspect its PID and acquisition time, confirm that process is no longer running, then remove the lock file manually from the output directory. Locks are never removed automatically. Sequential runs continue to reuse and replace the stable output filenames.
+
 To run the offline test suite:
 
 ```bash

@@ -12,12 +12,18 @@ import duckdb
 from pydantic import BaseModel, Field
 
 from mitre_mapping import load_catalog, map_evidence
-from output_paths import prepare_output_path
+from output_paths import (
+    DEFAULT_OUTPUT_DIR,
+    REPO_ROOT,
+    atomic_write_text,
+    ensure_distinct_paths,
+    prepare_output_path,
+    resolve_path,
+)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_FILE = REPO_ROOT / "config" / "thresholds.json"
-DEFAULT_INPUT_FILE = Path("output") / "raw_security_logs.jsonl"
-DEFAULT_OUTPUT_FILE = Path("output") / "suspicious_profiles.json"
+DEFAULT_INPUT_FILE = DEFAULT_OUTPUT_DIR / "raw_security_logs.jsonl"
+DEFAULT_OUTPUT_FILE = DEFAULT_OUTPUT_DIR / "suspicious_profiles.json"
 SUPPORTED_OPERATORS = {">", ">=", "<", "<=", "=="}
 REQUIRED_AGGREGATE_RULES = {
     "auth_failures_401",
@@ -77,7 +83,7 @@ def _validate_rule(rule_name: str, rule: Any, section: str) -> None:
 
 def _load_config(config_file: str | Path = DEFAULT_CONFIG_FILE) -> dict[str, Any]:
     """Load and validate all detection thresholds from JSON."""
-    config_path = Path(config_file)
+    config_path = resolve_path(config_file)
     if not config_path.exists():
         raise FileNotFoundError(
             f"Threshold config not found: {config_path}. "
@@ -363,7 +369,7 @@ def _build_detection_evidence(
 
 
 def _write_empty_output(output_path: Path) -> None:
-    output_path.write_text("[]\n", encoding="utf-8")
+    atomic_write_text(output_path, "[]\n")
 
 
 def run_bigdata_aggregation(
@@ -371,18 +377,23 @@ def run_bigdata_aggregation(
     output_file: str | Path = DEFAULT_OUTPUT_FILE,
     config_file: str | Path = DEFAULT_CONFIG_FILE,
 ) -> int:
-    config = _load_config(config_file)
+    input_path, output_path = ensure_distinct_paths(
+        input_file, output_file, operation="Aggregation"
+    )
+    config_path, output_path = ensure_distinct_paths(
+        config_file, output_path, operation="Aggregation config and output"
+    )
+    config = _load_config(config_path)
     aggregate_rules = config["aggregate"]
     short_window_rule = config["short_window"]["requests_per_window"]
     window_minutes = config["short_window"]["window_minutes"]
     catalog = load_catalog()
 
-    input_path = Path(input_file)
     if not input_path.is_file():
         raise FileNotFoundError(
             f"Input file not found: {input_path}. Run generate_logs.py first."
         )
-    output_path = prepare_output_path(output_file)
+    output_path = prepare_output_path(output_path)
 
     # Treat a zero-byte or whitespace-only JSONL file as a valid empty dataset.
     with input_path.open("r", encoding="utf-8") as file:
@@ -481,9 +492,8 @@ def run_bigdata_aggregation(
             ) from exc
         suspicious_records.append(profile.model_dump())
 
-    output_path.write_text(
-        json.dumps(suspicious_records, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    atomic_write_text(
+        output_path, json.dumps(suspicious_records, indent=2, ensure_ascii=False) + "\n"
     )
     print(
         "[OK] Big Data analysis complete. "

@@ -19,7 +19,15 @@ from evaluation_scenarios import (
     load_scenario_inputs,
     write_scenario_events,
 )
-from output_paths import REPO_ROOT, prepare_output_path
+from output_paths import (
+    DEFAULT_OUTPUT_DIR,
+    REPO_ROOT,
+    atomic_write_text,
+    ensure_distinct_paths,
+    output_directory_lock,
+    prepare_output_path,
+    resolve_path,
+)
 
 DEFAULT_BASELINE_LABELS = REPO_ROOT / "evaluation" / "ground_truth.json"
 LIMITATIONS = [
@@ -221,7 +229,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--output",
-        default="output/scenario_evaluation.json",
+        default=str(DEFAULT_OUTPUT_DIR / "scenario_evaluation.json"),
         help="Machine-readable evaluation report path",
     )
     parser.add_argument(
@@ -231,14 +239,23 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="soc-scenario-evaluation-") as temp_dir:
-        report = run_scenario_evaluation(temp_dir, args.config)
-    output_path = prepare_output_path(args.output)
-    output_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    _print_summary(report)
-    print(f"Report saved to {output_path}")
+    output_path = resolve_path(args.output)
+    for input_path, role in (
+        (args.config, "threshold configuration"),
+        (DEFAULT_BASELINE_LABELS, "baseline ground truth"),
+    ):
+        ensure_distinct_paths(
+            input_path, output_path, operation=f"Scenario report vs {role}"
+        )
+    output_path = prepare_output_path(output_path)
+    with output_directory_lock(output_path.parent):
+        with tempfile.TemporaryDirectory(prefix="soc-scenario-evaluation-") as temp_dir:
+            report = run_scenario_evaluation(temp_dir, args.config)
+        atomic_write_text(
+            output_path, json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+        )
+        _print_summary(report)
+        print(f"Report saved to {output_path}")
 
 
 if __name__ == "__main__":

@@ -12,12 +12,18 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
-from output_paths import prepare_output_path
+from output_paths import (
+    DEFAULT_OUTPUT_DIR,
+    atomic_write_text,
+    ensure_distinct_paths,
+    prepare_output_path,
+    resolve_path,
+)
 
 load_dotenv()
 
-DEFAULT_INPUT_FILE = Path("output") / "suspicious_profiles.json"
-DEFAULT_OUTPUT_FILE = Path("output") / "triage_report.json"
+DEFAULT_INPUT_FILE = DEFAULT_OUTPUT_DIR / "suspicious_profiles.json"
+DEFAULT_OUTPUT_FILE = DEFAULT_OUTPUT_DIR / "triage_report.json"
 MODEL_DISCOVERY_PAGE_SIZE = 100
 MAX_DISCOVERED_MODELS = 100
 
@@ -293,8 +299,16 @@ def run_ai_triage(
     if not math.isfinite(profile_delay) or profile_delay < 0:
         raise ValueError("--profile-delay must be finite and non-negative")
     stage_started = time.perf_counter()
-    output_path = prepare_output_path(output_file)
-    input_path = Path(input_file)
+    input_path, resolved_output = ensure_distinct_paths(
+        input_file, output_file, operation="AI triage"
+    )
+    output_path = prepare_output_path(resolved_output)
+    metrics_path = resolve_path(output_path.with_name("triage_metrics.json"))
+    if metrics_path == input_path or metrics_path == output_path:
+        raise ValueError(
+            f"AI triage report and metrics paths conflict with each other or input: "
+            f"{input_path}, {output_path}, {metrics_path}"
+        )
     if not input_path.is_file():
         raise FileNotFoundError(
             f"Missing {input_path}. Run bigdata_aggregator.py first."
@@ -306,15 +320,16 @@ def run_ai_triage(
         raise TypeError(f"Expected a JSON list of suspicious profiles in {input_path}")
 
     if not suspicious_profiles:
-        output_path.write_text("[]\n", encoding="utf-8")
-        metrics_path = prepare_output_path(output_path.with_name("triage_metrics.json"))
+        atomic_write_text(output_path, "[]\n")
+        metrics_path = prepare_output_path(metrics_path)
         empty_metrics = {
             "api_failures": 0,
             "api_retries": 0,
             "retry_attempts": 0,
             **{f"errors_{category.value}": 0 for category in GeminiErrorCategory},
         }
-        metrics_path.write_text(
+        atomic_write_text(
+            metrics_path,
             json.dumps(
                 {
                     **empty_metrics,
@@ -327,7 +342,6 @@ def run_ai_triage(
                 indent=2,
             )
             + "\n",
-            encoding="utf-8",
         )
         print(f"[OK] No suspicious profiles; wrote an empty report to {output_path}")
         return
@@ -498,12 +512,13 @@ def run_ai_triage(
         if idx < len(suspicious_profiles) and profile_delay:
             time.sleep(profile_delay)
 
-    output_path.write_text(
+    atomic_write_text(
+        output_path,
         json.dumps(final_reports, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
     )
-    metrics_path = prepare_output_path(output_path.with_name("triage_metrics.json"))
-    metrics_path.write_text(
+    metrics_path = prepare_output_path(metrics_path)
+    atomic_write_text(
+        metrics_path,
         json.dumps(
             {
                 **api_metrics,
@@ -514,7 +529,6 @@ def run_ai_triage(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
 
     print(f"[OK] Raportul complet SOC a fost salvat in {output_path}")

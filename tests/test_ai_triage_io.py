@@ -97,6 +97,30 @@ def test_triage_requires_a_json_list(tmp_path: Path) -> None:
     assert not report.exists()
 
 
+def test_triage_rejects_same_input_and_report_path(tmp_path: Path) -> None:
+    profiles = tmp_path / "profiles.json"
+    profiles.write_text("[]", encoding="utf-8")
+    before = profiles.read_bytes()
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(AI_TRIAGE_SCRIPT),
+            "--input",
+            str(profiles),
+            "--output",
+            str(profiles),
+        ],
+        cwd=REPO_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        env=_environment_without_api_key(),
+    )
+    assert result.returncode != 0
+    assert "refer to the same file" in result.stderr
+    assert profiles.read_bytes() == before
+
+
 def test_missing_api_key_preserves_deterministic_alert_in_report(
     tmp_path: Path,
 ) -> None:
