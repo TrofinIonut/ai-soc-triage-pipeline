@@ -18,7 +18,7 @@ A Python security monitoring project with three stages: reproducible synthetic H
 
 - **Offline deterministic stages:** Generate a fixed number of events from a configurable seed and start time, then aggregate and detect suspicious IPs with DuckDB.
 - **Configurable detection:** Aggregate and rolling-window thresholds are loaded from <code>config/thresholds.json</code>. The short-window rule uses a timestamp-based trailing interval rather than fixed clock buckets.
-- **Synthetic evaluation:** Compare detections with an independent labeled IP dataset and report TP, FP, TN, FN, precision, recall, and F1. The report states the limits of this synthetic evaluation; its scores are not real-world accuracy.
+- **Scenario-based synthetic evaluation:** Run deterministic benign lookalikes and attack patterns through the real detector, then report per-scenario and aggregate TP, FP, TN, FN, precision, recall, and F1. Scenario labels are authored separately from detector output, but remain part of the synthetic scenario design; these scores are not real-world accuracy.
 - **Structured AI outputs:** Validates Gemini responses against a Pydantic schema (<code>ThreatAssessment</code>) to keep reports machine-readable. Schema validation does not guarantee that an AI-generated assessment is factually correct.
 - **Gemini reliability:** Strict Pydantic response validation, bounded requests, categorized failures, and retry counters. Automated coverage uses mocked responses; live API validation requires credentials.
 - **Evidence-based ATT&CK mapping:** A versioned local subset maps supported password guessing, wordlist scanning, and SQL injection indicators. Bulk HTTP response volume alone remains unmapped; the available telemetry does not establish transfer to a cloud account.
@@ -31,7 +31,7 @@ ai-soc-triage-pipeline/
 │   ├── thresholds.json            # Rule thresholds and rolling-window settings
 │   └── mitre_attack_catalog.json  # Versioned local ATT&CK subset
 ├── evaluation/
-│   └── ground_truth.json          # Independent labels for synthetic source IPs
+│   └── ground_truth.json          # Labels for the preserved baseline scenario
 ├── data/                          # Preserved committed sample outputs
 │   ├── suspicious_profiles.json
 │   └── triage_report.json
@@ -87,12 +87,12 @@ ai-soc-triage-pipeline/
    python main.py --skip-ai --output-dir output --events 50000 --seed 42
    ```
 
-5. **Evaluate the detections against the separate synthetic labels:**
+5. **Evaluate the baseline detections against their separate synthetic labels:**
    ```bash
    python src/evaluate_detection.py --events output/raw_security_logs.jsonl --detections output/suspicious_profiles.json --output output/evaluation_report.json
    ```
 
-   The ground truth covers benign and malicious source IPs. Evaluation uses only IPs present in the supplied event file and rejects missing labels. A perfect score on this controlled dataset does not establish real-world detection accuracy.
+   The baseline ground truth covers benign and malicious source IPs. Evaluation uses only IPs present in the supplied event file and rejects missing labels. A perfect score on this controlled dataset does not establish real-world detection accuracy.
 
 6. **Run the full pipeline, including Gemini triage:**
    ```bash
@@ -193,7 +193,17 @@ If Gemini is unavailable, the report records a machine-readable failure category
 
 ### Evaluation, metrics, and benchmarks
 
-`evaluation/ground_truth.json` independently labels the synthetic IP universe. Evaluation is IP-level over IPs observed in the supplied event file; it reports TP, FP, TN, FN, precision, recall and F1. Synthetic perfect scores do not estimate real-world performance. `run_metrics.json` includes stage duration, processed count, throughput and generated alert count. `triage_metrics.json` reports requests, durations, retries and categorized failures.
+`evaluation/ground_truth.json` labels the preserved 50,000-event baseline. Its original seed (`42`), labels, thresholds and expected confusion counts remain unchanged. The scenario runner adds `baseline_benign`, `benign_auth_lookalikes`, `benign_404_lookalikes`, `benign_burst_transfer`, `obvious_attacks` and `low_and_slow_attacks`. Scenario events are deterministic and are run through the existing aggregator; labels are authored from each scenario's behavior before detector output is evaluated. Ground truth is separate from detector logic, but it is not external incident truth and is not independent of scenario design.
+
+The metric unit is a source IP within a scenario, identified by `(scenario_id, source_ip)`. Each scenario reports its event count, evaluated IP count, confusion counts, precision, recall and F1. The machine-readable report and terminal summary show three result views: `legacy_baseline` for the original 50,000-event run, `new_scenarios_aggregate` for the six added scenarios without that baseline, and `aggregate` for all seven scenarios combined. Aggregate TP, FP, TN and FN are sums across the relevant scenarios; precision, recall and F1 are calculated from those summed counts, rather than averaging scenario scores. This preserves the contribution of every evaluated source-IP observation even when an IP string is reused in another scenario. Precision is `null` when there are no predicted positives, recall is `null` when there are no actual positives, and F1 is `null` when its denominator is zero. These controlled synthetic results expose behavior on the authored examples; they do not establish real-world SOC accuracy or prevalence.
+
+Run all deterministic scenarios through the actual detection pipeline:
+
+```powershell
+python src/evaluate_scenarios.py --output output/scenario_evaluation.json
+```
+
+The report records the selected threshold configuration's SHA-256 digest so results can be tied to the exact configuration used. `run_metrics.json` includes stage duration, processed count, throughput and generated alert count. `triage_metrics.json` reports requests, durations, retries and categorized failures.
 
 Run deterministic end-to-end execution and evaluation:
 

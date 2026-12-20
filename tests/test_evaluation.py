@@ -39,7 +39,7 @@ def test_ground_truth_file_has_benign_and_malicious_ip_labels() -> None:
 
 
 def test_ground_truth_evaluation(tmp_path: Path, config_file: Path) -> None:
-    """Evaluate the deterministic pipeline output against independent labels."""
+    """Evaluate baseline pipeline output against its separate authored labels."""
     events = tmp_path / "raw_security_logs.jsonl"
     detections = tmp_path / "suspicious_profiles.json"
     generation = subprocess.run(
