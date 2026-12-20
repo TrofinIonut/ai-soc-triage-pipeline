@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -33,7 +34,19 @@ def run_pipeline(
     seed: int = 42,
     start_time: str | None = None,
     skip_ai: bool = False,
+    request_timeout: int = 25,
+    max_attempts: int = 2,
+    retry_delay: float = 1.0,
+    profile_delay: float = 6.0,
 ) -> int:
+    if not math.isfinite(request_timeout) or request_timeout <= 0:
+        raise ValueError("--request-timeout must be finite and positive")
+    if max_attempts < 1:
+        raise ValueError("--max-attempts must be at least one")
+    if not math.isfinite(retry_delay) or retry_delay < 0:
+        raise ValueError("--retry-delay must be finite and non-negative")
+    if not math.isfinite(profile_delay) or profile_delay < 0:
+        raise ValueError("--profile-delay must be finite and non-negative")
     start_total = time.perf_counter()
     print("=" * 60)
     print("  AI-DRIVEN SOC TRIAGE & BIG DATA LOG REDUCTION PIPELINE")
@@ -92,6 +105,14 @@ def run_pipeline(
                     os.path.join(output_dir, "suspicious_profiles.json"),
                     "--output",
                     os.path.join(output_dir, "triage_report.json"),
+                    "--request-timeout",
+                    str(request_timeout),
+                    "--max-attempts",
+                    str(max_attempts),
+                    "--retry-delay",
+                    str(retry_delay),
+                    "--profile-delay",
+                    str(profile_delay),
                 ],
             )
         )
@@ -166,6 +187,30 @@ def main() -> None:
         action="store_true",
         help="Skip Stage 3 (AI triage) when no API key is available",
     )
+    parser.add_argument(
+        "--request-timeout",
+        type=int,
+        default=25,
+        help="Gemini HTTP request timeout in seconds (default: 25)",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=2,
+        help="Maximum application attempts per model (default: 2)",
+    )
+    parser.add_argument(
+        "--retry-delay",
+        type=float,
+        default=1.0,
+        help="Delay in seconds between retry rounds (default: 1)",
+    )
+    parser.add_argument(
+        "--profile-delay",
+        type=float,
+        default=6.0,
+        help="Delay in seconds between profiles (default: 6)",
+    )
     args = parser.parse_args()
 
     sys.exit(
@@ -175,6 +220,10 @@ def main() -> None:
             seed=args.seed,
             start_time=args.start_time,
             skip_ai=args.skip_ai,
+            request_timeout=args.request_timeout,
+            max_attempts=args.max_attempts,
+            retry_delay=args.retry_delay,
+            profile_delay=args.profile_delay,
         )
     )
 

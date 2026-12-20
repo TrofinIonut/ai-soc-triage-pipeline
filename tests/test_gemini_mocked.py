@@ -1,4 +1,7 @@
 import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -6,11 +9,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ai_triage_agent import (
+    MAX_DISCOVERED_MODELS,
+    MODEL_DISCOVERY_PAGE_SIZE,
     GeminiErrorCategory,
     GeminiTriageError,
+    _gemini_http_options,
     analyze_with_resilience,
     call_gemini_with_timeout,
     classify_gemini_error,
+    get_prioritized_models,
 )
 
 VALID = {
@@ -92,6 +99,203 @@ def test_gemini_mock_timeout_fails_after_bounded_attempts(monkeypatch):
     assert metrics["api_retries"] == 1
     assert metrics["errors_timeout"] == 2
     assert metrics["errors_retries_exhausted"] == 1
+
+
+def test_gemini_mock_retries_after_timeout(monkeypatch):
+    monkeypatch.setattr("ai_triage_agent.time.sleep", lambda _: None)
+    client = FakeClient(
+        [TimeoutError("request timed out"), __import__("json").dumps(VALID)]
+    )
+    metrics = {}
+    result = analyze_with_resilience(
+        client, "prompt", ["fake-model"], max_attempts=2, retry_delay=0, metrics=metrics
+    )
+    assert result["severity"] == "HIGH"
+    assert client.models.calls == 2
+    assert metrics["errors_timeout"] == 1
+    assert metrics["api_retries"] == 1
+
+
+def test_pinned_sdk_http_timeout_bounds_real_local_request():
+    from google import genai
+    from google.genai import types
+
+    request_received = threading.Event()
+    handler_finished = threading.Event()
+
+    class DelayedHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            request_received.set()
+            try:
+                time.sleep(1.0)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"candidates": []}')
+            except OSError:
+                pass
+            finally:
+                handler_finished.set()
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    client = genai.Client(
+        api_key="local-test-key",
+        http_options=types.HttpOptions(
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_version="v1beta",
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+    started = time.perf_counter()
+    try:
+        with pytest.raises(Exception) as caught:
+            call_gemini_with_timeout(client, "local-model", "prompt", timeout_sec=0.25)
+        elapsed = time.perf_counter() - started
+        assert classify_gemini_error(caught.value) == GeminiErrorCategory.TIMEOUT
+        assert request_received.wait(1)
+        assert elapsed < 0.8
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        assert handler_finished.wait(2)
+        server_thread.join(timeout=2)
+        assert not server_thread.is_alive()
+
+
+def test_model_discovery_uses_bounded_sdk_transport_timeout():
+    from google import genai
+
+    request_received = threading.Event()
+    handler_finished = threading.Event()
+
+    class DelayedHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            request_received.set()
+            try:
+                time.sleep(1.0)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"models": [], "nextPageToken": "more"}')
+            except OSError:
+                pass
+            finally:
+                handler_finished.set()
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    options = _gemini_http_options(0.25).model_copy(
+        update={
+            "base_url": f"http://127.0.0.1:{server.server_port}",
+            "api_version": "v1beta",
+        }
+    )
+    client = genai.Client(api_key="local-test-key", http_options=options)
+    metrics = {
+        "api_failures": 0,
+        **{f"errors_{category.value}": 0 for category in GeminiErrorCategory},
+    }
+    started = time.perf_counter()
+    try:
+        models = get_prioritized_models(client, metrics)
+        elapsed = time.perf_counter() - started
+        assert models == [
+            "gemini-3.1-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.8-flash",
+        ]
+        assert request_received.wait(1)
+        assert elapsed < 0.8
+        assert metrics["api_failures"] == 1
+        assert metrics["errors_timeout"] == 1
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        assert handler_finished.wait(2)
+        server_thread.join(timeout=2)
+        assert not server_thread.is_alive()
+
+
+def test_model_discovery_reads_only_first_page():
+    accessed_names = []
+
+    class Model:
+        def __init__(self, name):
+            self._name = name
+
+        @property
+        def name(self):
+            accessed_names.append(self._name)
+            return self._name
+
+    class Pager:
+        def __init__(self):
+            self.page = [
+                *[
+                    Model(f"models/other-flash-{index}")
+                    for index in range(MAX_DISCOVERED_MODELS - 3)
+                ],
+                Model("models/gemini-3.1-flash-lite"),
+                Model("models/gemini-3.5-flash"),
+                Model("models/gemini-3.8-flash"),
+                *[Model(f"models/overflow-flash-{index}") for index in range(50)],
+            ]
+
+        def __iter__(self):
+            raise AssertionError("discovery must not iterate through pager pages")
+
+    class Models:
+        calls = 0
+        config = None
+
+        def list(self, *, config):
+            self.calls += 1
+            self.config = config
+            return Pager()
+
+    models_api = Models()
+    discovered = get_prioritized_models(SimpleNamespace(models=models_api))
+    assert discovered == [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+    ]
+    assert len(accessed_names) == MAX_DISCOVERED_MODELS
+    assert models_api.calls == 1
+    assert models_api.config == {"page_size": MODEL_DISCOVERY_PAGE_SIZE}
+    assert len(discovered) <= MAX_DISCOVERED_MODELS
+
+
+def test_model_discovery_timeout_falls_back_and_counts_failure():
+    class Models:
+        def list(self, *, config):
+            raise TimeoutError("discovery timed out")
+
+    metrics = {
+        "api_failures": 0,
+        **{f"errors_{category.value}": 0 for category in GeminiErrorCategory},
+    }
+    models = get_prioritized_models(SimpleNamespace(models=Models()), metrics)
+    assert models == [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+    ]
+    assert metrics["api_failures"] == 1
+    assert metrics["errors_timeout"] == 1
 
 
 @pytest.mark.parametrize(

@@ -1,9 +1,8 @@
 import argparse
 import json
+import math
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeoutError
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal
@@ -19,6 +18,8 @@ load_dotenv()
 
 DEFAULT_INPUT_FILE = Path("output") / "suspicious_profiles.json"
 DEFAULT_OUTPUT_FILE = Path("output") / "triage_report.json"
+MODEL_DISCOVERY_PAGE_SIZE = 100
+MAX_DISCOVERED_MODELS = 100
 
 
 class GeminiErrorCategory(StrEnum):
@@ -51,10 +52,15 @@ def classify_gemini_error(error: Exception) -> GeminiErrorCategory:
         return GeminiErrorCategory.INVALID_REQUEST
     if status == 429:
         return GeminiErrorCategory.RATE_LIMIT
-    if isinstance(error, (TimeoutError, FuturesTimeoutError)):
+    if isinstance(error, TimeoutError):
         return GeminiErrorCategory.TIMEOUT
     if "timeout" in error_name:
         return GeminiErrorCategory.TIMEOUT
+    cause = error.__cause__ or error.__context__
+    if cause is not None and cause is not error:
+        cause_category = classify_gemini_error(cause)
+        if cause_category == GeminiErrorCategory.TIMEOUT:
+            return cause_category
     if isinstance(error, (ConnectionError, OSError)) or any(
         marker in error_name for marker in ("connect", "network", "transport")
     ):
@@ -87,11 +93,17 @@ use only the supplied deterministic mapping, or leave it unmapped.
 """
 
 
-def get_prioritized_models(client: genai.Client) -> list[str]:
+def get_prioritized_models(
+    client: genai.Client, metrics: dict | None = None
+) -> list[str]:
     preferred_order = ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
     available = []
     try:
-        for m in client.models.list():
+        # In google-genai 3.6.1, list() fetches the first page eagerly and the
+        # Pager fetches another page only when iterated past the current page.
+        # Read .page directly so discovery performs at most one HTTP request.
+        pager = client.models.list(config={"page_size": MODEL_DISCOVERY_PAGE_SIZE})
+        for m in pager.page[:MAX_DISCOVERED_MODELS]:
             name = m.name.replace("models/", "")
             if (
                 "flash" in name
@@ -100,7 +112,15 @@ def get_prioritized_models(client: genai.Client) -> list[str]:
                 and "image" not in name
             ):
                 available.append(name)
-    except Exception:  # noqa: BLE001 - model discovery is best-effort.
+    except Exception as exc:  # noqa: BLE001 - model discovery is best-effort.
+        if metrics is not None:
+            category = classify_gemini_error(exc)
+            metrics["api_failures"] += 1
+            metrics[f"errors_{category.value}"] += 1
+        print(
+            "[WARN] Gemini model discovery failed; using preferred models",
+            flush=True,
+        )
         return preferred_order
 
     ordered = [m for m in preferred_order if m in available]
@@ -110,50 +130,55 @@ def get_prioritized_models(client: genai.Client) -> list[str]:
     return ordered[:3] if ordered else preferred_order
 
 
+def _gemini_http_options(timeout_sec: float) -> types.HttpOptions:
+    return types.HttpOptions(
+        timeout=timeout_sec * 1000,
+        retry_options=types.HttpRetryOptions(attempts=1),
+    )
+
+
+def _create_gemini_client(api_key: str, timeout_sec: float) -> genai.Client:
+    return genai.Client(
+        api_key=api_key,
+        http_options=_gemini_http_options(timeout_sec),
+    )
+
+
 def call_gemini_with_timeout(
     client: genai.Client, model_name: str, prompt: str, timeout_sec: int = 25
 ) -> dict:
-    def _api_call():
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                temperature=0.1,
-                response_mime_type="application/json",
-                response_schema=ThreatAssessment,
-            ),
+    if not math.isfinite(timeout_sec) or timeout_sec <= 0:
+        raise ValueError("Gemini request timeout must be finite and positive")
+    response = client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.1,
+            response_mime_type="application/json",
+            response_schema=ThreatAssessment,
+            http_options=_gemini_http_options(timeout_sec),
+        ),
+    )
+    if not response or not isinstance(response.text, str) or not response.text.strip():
+        raise GeminiTriageError(
+            GeminiErrorCategory.MALFORMED_RESPONSE,
+            "Gemini returned an empty response",
         )
-        if (
-            not response
-            or not isinstance(response.text, str)
-            or not response.text.strip()
-        ):
-            raise GeminiTriageError(
-                GeminiErrorCategory.MALFORMED_RESPONSE,
-                "Gemini returned an empty response",
-            )
-        try:
-            data = json.loads(response.text)
-        except json.JSONDecodeError as exc:
-            raise GeminiTriageError(
-                GeminiErrorCategory.MALFORMED_RESPONSE, "Gemini returned malformed JSON"
-            ) from exc
-        try:
-            assessment = ThreatAssessment.model_validate(data)
-        except Exception as exc:
-            raise GeminiTriageError(
-                GeminiErrorCategory.MALFORMED_RESPONSE,
-                "Gemini response failed schema validation",
-            ) from exc
-        return assessment.model_dump()
-
-    executor = ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(_api_call)
     try:
-        return future.result(timeout=timeout_sec)
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+        data = json.loads(response.text)
+    except json.JSONDecodeError as exc:
+        raise GeminiTriageError(
+            GeminiErrorCategory.MALFORMED_RESPONSE, "Gemini returned malformed JSON"
+        ) from exc
+    try:
+        assessment = ThreatAssessment.model_validate(data)
+    except Exception as exc:
+        raise GeminiTriageError(
+            GeminiErrorCategory.MALFORMED_RESPONSE,
+            "Gemini response failed schema validation",
+        ) from exc
+    return assessment.model_dump()
 
 
 def analyze_with_resilience(
@@ -163,8 +188,15 @@ def analyze_with_resilience(
     *,
     max_attempts: int = 2,
     retry_delay: float = 1.0,
+    timeout_sec: int = 25,
     metrics: dict | None = None,
 ) -> dict:
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least one")
+    if not math.isfinite(retry_delay) or retry_delay < 0:
+        raise ValueError("retry_delay must be finite and non-negative")
+    if not math.isfinite(timeout_sec) or timeout_sec <= 0:
+        raise ValueError("timeout_sec must be finite and positive")
     metrics = metrics if metrics is not None else {}
     categories = [category.value for category in GeminiErrorCategory]
     metrics.setdefault("api_failures", 0)
@@ -178,7 +210,7 @@ def analyze_with_resilience(
             try:
                 print(f"  -> Folosesc modelul {model_name}...", flush=True)
                 return call_gemini_with_timeout(
-                    client, model_name, prompt, timeout_sec=25
+                    client, model_name, prompt, timeout_sec=timeout_sec
                 )
             except Exception as exc:
                 category = (
@@ -247,7 +279,19 @@ def _merge_duplicate_profiles(suspicious_profiles: list[dict]) -> list[dict]:
 def run_ai_triage(
     input_file: str | Path = DEFAULT_INPUT_FILE,
     output_file: str | Path = DEFAULT_OUTPUT_FILE,
+    request_timeout: int = 25,
+    max_attempts: int = 2,
+    retry_delay: float = 1.0,
+    profile_delay: float = 6.0,
 ) -> None:
+    if not math.isfinite(request_timeout) or request_timeout <= 0:
+        raise ValueError("--request-timeout must be finite and positive")
+    if max_attempts < 1:
+        raise ValueError("--max-attempts must be at least one")
+    if not math.isfinite(retry_delay) or retry_delay < 0:
+        raise ValueError("--retry-delay must be finite and non-negative")
+    if not math.isfinite(profile_delay) or profile_delay < 0:
+        raise ValueError("--profile-delay must be finite and non-negative")
     stage_started = time.perf_counter()
     output_path = prepare_output_path(output_file)
     input_path = Path(input_file)
@@ -264,12 +308,18 @@ def run_ai_triage(
     if not suspicious_profiles:
         output_path.write_text("[]\n", encoding="utf-8")
         metrics_path = prepare_output_path(output_path.with_name("triage_metrics.json"))
+        empty_metrics = {
+            "api_failures": 0,
+            "api_retries": 0,
+            "retry_attempts": 0,
+            **{f"errors_{category.value}": 0 for category in GeminiErrorCategory},
+        }
         metrics_path.write_text(
             json.dumps(
                 {
+                    **empty_metrics,
                     "alerts_triaged": 0,
-                    "api_failures": 0,
-                    "api_retries": 0,
+                    "request_durations_seconds": [],
                     "total_duration_seconds": round(
                         time.perf_counter() - stage_started, 6
                     ),
@@ -282,17 +332,17 @@ def run_ai_triage(
         print(f"[OK] No suspicious profiles; wrote an empty report to {output_path}")
         return
 
-    api_key = os.getenv("GEMINI_API_KEY")
-    client = genai.Client(api_key=api_key) if api_key else None
-    models = get_prioritized_models(client) if client else []
-    final_reports = []
-    total = len(suspicious_profiles)
     api_metrics = {
         "api_failures": 0,
         "api_retries": 0,
         "retry_attempts": 0,
         **{f"errors_{category.value}": 0 for category in GeminiErrorCategory},
     }
+    api_key = os.getenv("GEMINI_API_KEY")
+    client = _create_gemini_client(api_key, request_timeout) if api_key else None
+    models = get_prioritized_models(client, api_metrics) if client else []
+    final_reports = []
+    total = len(suspicious_profiles)
     request_durations = []
 
     print(f"[INFO] Ordine modele: {models}")
@@ -362,7 +412,7 @@ def run_ai_triage(
         )
         request_started = time.perf_counter()
         triage_error = None
-        error_already_counted = client is None
+        failure_already_counted = client is None
         try:
             if client is None:
                 api_metrics["api_failures"] += 1
@@ -372,10 +422,19 @@ def run_ai_triage(
                     "GEMINI_API_KEY unavailable; deterministic alert retained",
                 )
             # The resilience wrapper records request failures and exhausted retries.
-            error_already_counted = True
+            failure_already_counted = True
             assessment = analyze_with_resilience(
-                client, prompt, models, metrics=api_metrics
+                client,
+                prompt,
+                models,
+                max_attempts=max_attempts,
+                retry_delay=retry_delay,
+                timeout_sec=request_timeout,
+                metrics=api_metrics,
             )
+            # Resilience metrics count API/schema failures raised inside the
+            # request path. Post-response evidence checks below are accounted here.
+            failure_already_counted = False
             allowed_refs = {item["rule_id"] for item in profile.get("detections", [])}
             if set(assessment["evidence_refs"]) - allowed_refs:
                 raise GeminiTriageError(
@@ -394,7 +453,8 @@ def run_ai_triage(
         except GeminiTriageError as exc:
             triage_error = exc.category.value
             assessment = None
-            if not error_already_counted:
+            if not failure_already_counted:
+                api_metrics["api_failures"] += 1
                 api_metrics[f"errors_{exc.category.value}"] = (
                     api_metrics.get(f"errors_{exc.category.value}", 0) + 1
                 )
@@ -435,8 +495,8 @@ def run_ai_triage(
                 f"  Gemini unavailable ({triage_error}); deterministic alert retained."
             )
 
-        if idx < total:
-            time.sleep(6)
+        if idx < len(suspicious_profiles) and profile_delay:
+            time.sleep(profile_delay)
 
     output_path.write_text(
         json.dumps(final_reports, indent=2, ensure_ascii=False) + "\n",
@@ -472,5 +532,36 @@ if __name__ == "__main__":
         default=str(DEFAULT_OUTPUT_FILE),
         help="Output triage report JSON path",
     )
+    parser.add_argument(
+        "--request-timeout",
+        type=int,
+        default=25,
+        help="Gemini HTTP request timeout in seconds (default: 25)",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=2,
+        help="Maximum application attempts per model (default: 2)",
+    )
+    parser.add_argument(
+        "--retry-delay",
+        type=float,
+        default=1.0,
+        help="Delay in seconds between retry rounds (default: 1)",
+    )
+    parser.add_argument(
+        "--profile-delay",
+        type=float,
+        default=6.0,
+        help="Delay in seconds between profiles (default: 6)",
+    )
     args = parser.parse_args()
-    run_ai_triage(args.input, args.output)
+    run_ai_triage(
+        args.input,
+        args.output,
+        request_timeout=args.request_timeout,
+        max_attempts=args.max_attempts,
+        retry_delay=args.retry_delay,
+        profile_delay=args.profile_delay,
+    )
