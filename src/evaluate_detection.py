@@ -1,4 +1,4 @@
-"""Evaluate IP-level detections against an independent synthetic label file."""
+"""Evaluate source-IP detections against explicit synthetic ground-truth labels."""
 
 from __future__ import annotations
 
@@ -180,7 +180,7 @@ def run_evaluation(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Evaluate detected IPs against independent ground-truth labels"
+        description="Evaluate detected IPs against explicit synthetic ground-truth labels"
     )
     parser.add_argument("--events", required=True, help="Evaluated telemetry JSONL")
     parser.add_argument(
