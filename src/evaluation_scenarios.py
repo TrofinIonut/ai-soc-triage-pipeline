@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from generate_logs import DEFAULT_SEED, generate_dataset
+from output_paths import atomic_text_writer
 
 Label = Literal["benign", "malicious"]
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -318,10 +319,10 @@ def load_scenario_inputs(*, baseline_labels_file: str | Path) -> list[ScenarioIn
 
 def write_scenario_events(path: str | Path, events: list[dict]) -> None:
     """Write stable JSONL used as actual aggregator input."""
-    Path(path).write_text(
-        "".join(json.dumps(event, sort_keys=True) + "\n" for event in events),
-        encoding="utf-8",
-    )
+    with atomic_text_writer(path) as output:
+        for event in events:
+            output.write(json.dumps(event, sort_keys=True))
+            output.write("\n")
 
 
 def generate_legacy_baseline(path: str | Path) -> int:

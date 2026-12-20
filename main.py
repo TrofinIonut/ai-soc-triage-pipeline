@@ -7,20 +7,27 @@ import subprocess
 import sys
 import time
 
-from src.output_paths import prepare_output_path
+from src.output_paths import (
+    DEFAULT_OUTPUT_DIR,
+    REPO_ROOT,
+    atomic_write_text,
+    output_directory_lock,
+    prepare_output_path,
+    resolve_path,
+)
 
 STAGES = [
     (
         "Stage 1/3: Security Telemetry Generation",
-        os.path.join("src", "generate_logs.py"),
+        str(REPO_ROOT / "src" / "generate_logs.py"),
     ),
     (
         "Stage 2/3: DuckDB OLAP Log Reduction",
-        os.path.join("src", "bigdata_aggregator.py"),
+        str(REPO_ROOT / "src" / "bigdata_aggregator.py"),
     ),
     (
         "Stage 3/3: AI SOC Threat Triage (MITRE ATT&CK)",
-        os.path.join("src", "ai_triage_agent.py"),
+        str(REPO_ROOT / "src" / "ai_triage_agent.py"),
     ),
 ]
 
@@ -28,8 +35,8 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 log = logging.getLogger("soc-pipeline")
 
 
-def run_pipeline(
-    output_dir: str = "output",
+def _run_pipeline_locked(
+    output_dir: str | os.PathLike[str],
     events: int = 50000,
     seed: int = 42,
     start_time: str | None = None,
@@ -73,7 +80,7 @@ def run_pipeline(
         "--output",
         os.path.join(output_dir, "suspicious_profiles.json"),
         "--config",
-        os.path.join("config", "thresholds.json"),
+        str(REPO_ROOT / "config" / "thresholds.json"),
     ]
 
     stage_commands = [
@@ -83,7 +90,7 @@ def run_pipeline(
             "Stage 2 evaluation: synthetic ground truth",
             [
                 sys.executable,
-                os.path.join("src", "evaluate_detection.py"),
+                str(REPO_ROOT / "src" / "evaluate_detection.py"),
                 "--events",
                 os.path.join(output_dir, "raw_security_logs.jsonl"),
                 "--detections",
@@ -146,7 +153,8 @@ def run_pipeline(
         with open(event_path, encoding="utf-8") as event_file:
             event_count = sum(1 for line in event_file if line.strip())
     metrics_path = prepare_output_path(os.path.join(output_dir, "run_metrics.json"))
-    metrics_path.write_text(
+    atomic_write_text(
+        metrics_path,
         json.dumps(
             {
                 "stage_durations_seconds": timings,
@@ -161,7 +169,6 @@ def run_pipeline(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
     print("\n" + "=" * 60)
     print(f"[SUCCESS] Full pipeline finished in {total_elapsed:.2f}s")
@@ -170,10 +177,39 @@ def run_pipeline(
     return 0
 
 
+def run_pipeline(
+    output_dir: str | os.PathLike[str] = DEFAULT_OUTPUT_DIR,
+    events: int = 50000,
+    seed: int = 42,
+    start_time: str | None = None,
+    skip_ai: bool = False,
+    request_timeout: int = 25,
+    max_attempts: int = 2,
+    retry_delay: float = 1.0,
+    profile_delay: float = 6.0,
+) -> int:
+    """Resolve output paths once and serialize runs targeting the same directory."""
+    resolved_output_dir = resolve_path(output_dir)
+    with output_directory_lock(resolved_output_dir):
+        return _run_pipeline_locked(
+            resolved_output_dir,
+            events=events,
+            seed=seed,
+            start_time=start_time,
+            skip_ai=skip_ai,
+            request_timeout=request_timeout,
+            max_attempts=max_attempts,
+            retry_delay=retry_delay,
+            profile_delay=profile_delay,
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the SOC triage pipeline")
     parser.add_argument(
-        "--output-dir", default="output", help="Directory for pipeline outputs"
+        "--output-dir",
+        default=str(DEFAULT_OUTPUT_DIR),
+        help="Directory for pipeline outputs",
     )
     parser.add_argument(
         "--events", type=int, default=50000, help="Total events to generate"

@@ -1,15 +1,15 @@
 import argparse
 import json
-import os
 import random
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from output_paths import prepare_output_path
+from output_paths import DEFAULT_OUTPUT_DIR, atomic_text_writer, prepare_output_path
 
-DEFAULT_OUTPUT_FILE = os.path.join("output", "raw_security_logs.jsonl")
+DEFAULT_OUTPUT_FILE = DEFAULT_OUTPUT_DIR / "raw_security_logs.jsonl"
 DEFAULT_EVENTS = 50000
 DEFAULT_SEED = 42
 DEFAULT_START_TIME = "2026-01-01T00:00:00Z"
@@ -211,7 +211,7 @@ def _validate_records(records: list[dict]) -> list[dict]:
 
 
 def generate_dataset(
-    output_file: str = DEFAULT_OUTPUT_FILE,
+    output_file: str | Path = DEFAULT_OUTPUT_FILE,
     total_events: int = DEFAULT_EVENTS,
     seed: int = DEFAULT_SEED,
     start_time: datetime | None = None,
@@ -224,7 +224,7 @@ def generate_dataset(
     logs = _build_logs(counts, seed, start_time)
     _validate_records(logs)
 
-    with output_path.open("w", encoding="utf-8") as f:
+    with atomic_text_writer(output_path) as f:
         f.writelines(json.dumps(entry) + "\n" for entry in logs)
 
     print(f"[OK] Generated {len(logs)} logs in {output_path}")

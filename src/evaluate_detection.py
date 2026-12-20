@@ -7,7 +7,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from output_paths import REPO_ROOT, prepare_output_path
+from output_paths import (
+    REPO_ROOT,
+    atomic_write_text,
+    ensure_distinct_paths,
+    resolve_path,
+)
 
 DEFAULT_LABELS_FILE = REPO_ROOT / "evaluation" / "ground_truth.json"
 
@@ -201,8 +206,16 @@ def main() -> None:
     report = run_evaluation(args.events, args.detections, args.labels)
     report_json = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output:
-        output_path = prepare_output_path(args.output)
-        output_path.write_text(report_json, encoding="utf-8")
+        output_path = resolve_path(args.output)
+        for input_path, role in (
+            (args.events, "events"),
+            (args.detections, "detections"),
+            (args.labels, "ground truth"),
+        ):
+            ensure_distinct_paths(
+                input_path, output_path, operation=f"Evaluation report vs {role}"
+            )
+        atomic_write_text(output_path, report_json)
         print(f"[OK] Evaluation report saved to {output_path}")
     print(report_json, end="")
 

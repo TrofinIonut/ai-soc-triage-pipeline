@@ -180,6 +180,19 @@ def test_aggregator_honors_requested_output_path(
     assert json.loads(requested_output.read_text(encoding="utf-8")) == []
 
 
+def test_aggregator_rejects_same_input_and_output_path(tmp_path: Path) -> None:
+    sys.path.insert(0, str(SRC_DIR))
+    from bigdata_aggregator import run_bigdata_aggregation
+
+    same_path = tmp_path / "events.jsonl"
+    _write_records(same_path, [_record("2026-01-01T00:00:00")])
+    before = same_path.read_bytes()
+
+    with pytest.raises(ValueError, match="refer to the same file"):
+        run_bigdata_aggregation(same_path, same_path)
+    assert same_path.read_bytes() == before
+
+
 def test_aggregator_refuses_output_under_protected_data(
     tmp_output_dir: Path, config_file: Path
 ) -> None:
