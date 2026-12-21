@@ -51,6 +51,10 @@ def test_benchmark_runs_from_outside_repository_with_relative_output_dir(
             str(REPO_ROOT / "benchmarks" / "run_benchmarks.py"),
             "--events",
             "5",
+            "--repeats",
+            "2",
+            "--warmups",
+            "1",
             "--output-dir",
             str(output_dir),
         ],
@@ -62,10 +66,18 @@ def test_benchmark_runs_from_outside_repository_with_relative_output_dir(
     assert result.returncode == 0, result.stderr
 
     resolved_output = tmp_path / output_dir
-    assert (resolved_output / "events_5.jsonl").is_file()
-    assert (resolved_output / "profiles_5.json").is_file()
+    report_path = resolved_output / "benchmark_report.json"
+    assert report_path.is_file()
     assert not (resolved_output / ".ai-soc-triage.lock").exists()
-    assert json.loads(result.stdout)["runs"][0]["events"] == 5
+    report = json.loads(result.stdout)
+    assert report_path.read_text(encoding="utf-8") == result.stdout
+    assert report["configuration"]["repeat_count"] == 2
+    assert report["configuration"]["warmup_count"] == 1
+    assert report["workloads"][0]["event_count"] == 5
+    assert len(report["workloads"][0]["measurements"]) == 2
+    assert len(report["runs"]) == 2
+    assert report["runs"][0]["events"] == 5
+    assert list(resolved_output.glob("benchmark-sample-*")) == []
 
 
 def test_main_and_benchmark_share_the_same_output_lock(tmp_path: Path) -> None:
